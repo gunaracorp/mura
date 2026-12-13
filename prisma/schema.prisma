@@ -1,0 +1,231 @@
+// Majelis Umroh Nusantara (MURA) - Database Schema
+// Multilingual content stored as JSON: { id, en, ar }
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Member directory: PPIU, PIHK, BPW
+model Member {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   // PPIU | PIHK | BPW
+  licenseNumber String?
+  city          String?
+  province      String?
+  address       String?
+  phone         String?
+  email         String?
+  website       String?
+  logo          String?
+  // Multilingual description { id, en, ar }
+  description   String   @default("{}")
+  rating        Float    @default(0)
+  status        String   @default("active") // active | suspended | inactive
+  featured      Boolean  @default(false)
+  joinDate      DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([type])
+  @@index([status])
+  @@index([province])
+}
+
+// CMS Pages (WordPress-like)
+model Page {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  // Multilingual title { id, en, ar }
+  title         String   @default("{}")
+  // Multilingual excerpt
+  excerpt       String   @default("{}")
+  // Markdown content (shared or per-language via JSON { id, en, ar })
+  content       String   @default("{}")
+  featuredImage String?
+  status        String   @default("published") // published | draft
+  showInMenu    Boolean  @default(false)
+  menuOrder     Int      @default(0)
+  layout        String   @default("default") // default | full | narrow
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// News / Articles
+model News {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String   @default("{}")
+  excerpt     String   @default("{}")
+  content     String   @default("{}")
+  coverImage  String?
+  category    String   @default("umum")
+  status      String   @default("published")
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([category])
+}
+
+// Site settings (key-value, multilingual values as JSON)
+model Setting {
+  id    String @id
+  value String @default("{}")
+}
+
+// Admin user (simple auth for CMS)
+model AdminUser {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String?
+  role      String   @default("admin")
+  createdAt DateTime @default(now())
+}
+
+// Events / Agenda
+model Event {
+  id          String   @id @default(cuid())
+  title       String   @default("{}")
+  description String   @default("{}")
+  location    String?
+  coverImage  String?
+  startDate   DateTime
+  endDate     DateTime?
+  category    String   @default("kegiatan")
+  status      String   @default("upcoming")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Gallery items (photos of activities / pilgrimage)
+model GalleryItem {
+  id          String   @id @default(cuid())
+  title       String   @default("{}")
+  image       String
+  category    String   @default("kegiatan")
+  eventDate   DateTime?
+  createdAt   DateTime @default(now())
+}
+
+// FAQ
+model Faq {
+  id        String   @id @default(cuid())
+  question  String   @default("{}")
+  answer    String   @default("{}")
+  category  String   @default("umum")
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+// Testimonials
+model Testimonial {
+  id       String  @id @default(cuid())
+  name     String
+  role     String?
+  company  String?
+  avatar   String?
+  quote    String  @default("{}")
+  rating   Int     @default(5)
+  featured Boolean @default(false)
+  order    Int     @default(0)
+}
+
+// Complaints from pilgrims (perlindungan jamaah)
+model Complaint {
+  id         String   @id @default(cuid())
+  memberName String?
+  pilgrimName String
+  email      String
+  phone      String?
+  category   String
+  subject    String
+  message    String
+  status     String   @default("received")
+  createdAt  DateTime @default(now())
+}
+
+// Official Kemenag Registry — PPIU & PIHK resmi (BUKAN anggota MURA)
+// Sumber: Kementerian Agama Republik Indonesia
+model OfficialRegistry {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   // PPIU | PIHK
+  licenseNumber String?
+  city          String?
+  province      String?
+  address       String?
+  phone         String?
+  email         String?
+  website       String?
+  status        String   @default("active") // active | revoked | expired | suspended
+  licenseYear   Int?
+  source        String   @default("Kementerian Agama RI")
+  isMuraMember  Boolean  @default(false) // bedakan dari anggota MURA
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([type])
+  @@index([status])
+  @@index([province])
+}
+
+// Activity log for admin dashboard
+model ActivityLog {
+  id        String   @id @default(cuid())
+  action    String   // created | updated | deleted | login | etc
+  entity    String   // member | page | news | complaint | etc
+  entityId  String?
+  detail    String?
+  actor     String   @default("admin")
+  createdAt DateTime @default(now())
+}
+
+// Certification services (Sertifikasi: PPIU, PIHK, BPW, KAN)
+model Certification {
+  id          String   @id @default(cuid())
+  code        String   @unique // PPIU | PIHK | BPW | KAN
+  name        String   @default("{}") // multilingual {id,en,ar}
+  fullName    String   @default("{}")
+  shortDesc   String   @default("{}")
+  description String   @default("{}") // markdown, multilingual
+  regulator   String   @default("{}") // e.g. Kementerian Agama RI
+  legalBasis  String   @default("{}") // e.g. KMA 1251/2021
+  validity    String   @default("{}") // e.g. 5 tahun
+  icon        String   @default("badge-check")
+  color       String   @default("emerald") // emerald | gold | teal | amber
+  order       Int      @default(0)
+  steps       CertificationStep[]
+  requirements CertificationRequirement[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Certification requirement steps (proses/syarat)
+model CertificationStep {
+  id              String   @id @default(cuid())
+  certificationId String
+  step            Int
+  title           String   @default("{}")
+  description     String   @default("{}")
+  certification   Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+  @@index([certificationId])
+}
+
+// Certification documents / requirements
+model CertificationRequirement {
+  id              String   @id @default(cuid())
+  certificationId String
+  requirement     String   @default("{}")
+  certification   Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+  @@index([certificationId])
+}
+
+

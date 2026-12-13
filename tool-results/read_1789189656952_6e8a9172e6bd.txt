@@ -1,0 +1,2002 @@
+     1→"use client";
+     2→
+     3→import { useI18n, ml } from "@/lib/i18n";
+     4→import {
+     5→  useMembers,
+     6→  useAllPages,
+     7→  useNews,
+     8→  useSettings,
+     9→  useStats,
+    10→  type Member,
+    11→  type CmsPage,
+    12→  type NewsArticle,
+    13→} from "@/lib/api";
+    14→import { useQueryClient } from "@tanstack/react-query";
+    15→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+    16→import { Button } from "@/components/ui/button";
+    17→import { Badge } from "@/components/ui/badge";
+    18→import { Input } from "@/components/ui/input";
+    19→import { Textarea } from "@/components/ui/textarea";
+    20→import { Label } from "@/components/ui/label";
+    21→import {
+    22→  Select,
+    23→  SelectContent,
+    24→  SelectItem,
+    25→  SelectTrigger,
+    26→  SelectValue,
+    27→} from "@/components/ui/select";
+    28→import { Switch } from "@/components/ui/switch";
+    29→import {
+    30→  Dialog,
+    31→  DialogContent,
+    32→  DialogHeader,
+    33→  DialogTitle,
+    34→  DialogFooter,
+    35→  DialogDescription,
+    36→} from "@/components/ui/dialog";
+    37→import {
+    38→  AlertDialog,
+    39→  AlertDialogAction,
+    40→  AlertDialogCancel,
+    41→  AlertDialogContent,
+    42→  AlertDialogDescription,
+    43→  AlertDialogFooter,
+    44→  AlertDialogHeader,
+    45→  AlertDialogTitle,
+    46→} from "@/components/ui/alert-dialog";
+    47→import {
+    48→  Table,
+    49→  TableBody,
+    50→  TableCell,
+    51→  TableHead,
+    52→  TableHeader,
+    53→  TableRow,
+    54→} from "@/components/ui/table";
+    55→import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    56→import { Skeleton } from "@/components/ui/skeleton";
+    57→import { Separator } from "@/components/ui/separator";
+    58→import { ScrollArea } from "@/components/ui/scroll-area";
+    59→import { toast } from "sonner";
+    60→import ReactMarkdown from "react-markdown";
+    61→import {
+    62→  LayoutDashboard,
+    63→  Users,
+    64→  FileText,
+    65→  Newspaper,
+    66→  Settings as SettingsIcon,
+    67→  LogOut,
+    68→  Plus,
+    69→  Pencil,
+    70→  Trash2,
+    71→  Save,
+    72→  Eye,
+    73→  ShieldCheck,
+    74→  Star,
+    75→  MapPin,
+    76→  Building2,
+    77→  Globe,
+    78→  Search,
+    79→  KeyRound,
+    80→} from "lucide-react";
+    81→import { useEffect, useState } from "react";
+    82→
+    83→// ============================================================================
+    84→// Multilingual helpers
+    85→// ============================================================================
+    86→type ML = { id: string; en: string; ar: string };
+    87→const emptyML: ML = { id: "", en: "", ar: "" };
+    88→
+    89→function parseML(s: string | null | undefined): ML {
+    90→  if (!s) return { ...emptyML };
+    91→  try {
+    92→    const o = JSON.parse(s);
+    93→    if (o && typeof o === "object") {
+    94→      return { id: o.id || "", en: o.en || "", ar: o.ar || "" };
+    95→    }
+    96→  } catch {
+    97→    /* ignore */
+    98→  }
+    99→  return { ...emptyML };
+   100→}
+   101→function toMLString(o: ML): string {
+   102→  return JSON.stringify(o);
+   103→}
+   104→
+   105→// ============================================================================
+   106→// Date helpers
+   107→// ============================================================================
+   108→function isoToDate(iso: string | null | undefined): string {
+   109→  if (!iso) return "";
+   110→  try {
+   111→    return new Date(iso).toISOString().slice(0, 10);
+   112→  } catch {
+   113→    return "";
+   114→  }
+   115→}
+   116→function isoToDateTimeLocal(iso: string | null | undefined): string {
+   117→  if (!iso) return "";
+   118→  try {
+   119→    const d = new Date(iso);
+   120→    const pad = (n: number) => String(n).padStart(2, "0");
+   121→    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+   122→  } catch {
+   123→    return "";
+   124→  }
+   125→}
+   126→function slugify(s: string): string {
+   127→  return s
+   128→    .toLowerCase()
+   129→    .replace(/[^a-z0-9\s-]/g, "")
+   130→    .trim()
+   131→    .replace(/\s+/g, "-")
+   132→    .replace(/-+/g, "-")
+   133→    .replace(/^-|-$/g, "");
+   134→}
+   135→
+   136→// ============================================================================
+   137→// LOGIN SCREEN
+   138→// ============================================================================
+   139→function LoginCard({ onSuccess }: { onSuccess: () => void }) {
+   140→  const { t } = useI18n();
+   141→  const [username, setUsername] = useState("");
+   142→  const [password, setPassword] = useState("");
+   143→  const [loading, setLoading] = useState(false);
+   144→
+   145→  async function submit(e: React.FormEvent) {
+   146→    e.preventDefault();
+   147→    setLoading(true);
+   148→    try {
+   149→      const res = await fetch("/api/auth", {
+   150→        method: "POST",
+   151→        headers: { "Content-Type": "application/json" },
+   152→        body: JSON.stringify({ username, password }),
+   153→      });
+   154→      if (res.ok) {
+   155→        toast.success(t("admin.login") + " ✓");
+   156→        onSuccess();
+   157→      } else {
+   158→        toast.error(t("admin.loginError"));
+   159→      }
+   160→    } catch {
+   161→      toast.error(t("admin.loginError"));
+   162→    } finally {
+   163→      setLoading(false);
+   164→    }
+   165→  }
+   166→
+   167→  return (
+   168→    <div className="min-h-[70vh] flex items-center justify-center px-4 py-16">
+   169→      <div className="w-full max-w-md space-y-4">
+   170→        <Card className="border-emerald-500/30 shadow-xl">
+   171→          <CardHeader className="text-center space-y-3">
+   172→            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+   173→              <ShieldCheck className="h-7 w-7" />
+   174→            </div>
+   175→            <CardTitle className="text-2xl text-emerald-700 dark:text-emerald-400">
+   176→              {t("admin.title")}
+   177→            </CardTitle>
+   178→            <CardDescription>{t("admin.login")}</CardDescription>
+   179→          </CardHeader>
+   180→          <CardContent>
+   181→            <form onSubmit={submit} className="space-y-4">
+   182→              <div className="space-y-2">
+   183→                <Label htmlFor="u">{t("admin.username")}</Label>
+   184→                <Input
+   185→                  id="u"
+   186→                  value={username}
+   187→                  onChange={(e) => setUsername(e.target.value)}
+   188→                  required
+   189→                  autoFocus
+   190→                  autoComplete="username"
+   191→                />
+   192→              </div>
+   193→              <div className="space-y-2">
+   194→                <Label htmlFor="p">{t("admin.password")}</Label>
+   195→                <Input
+   196→                  id="p"
+   197→                  type="password"
+   198→                  value={password}
+   199→                  onChange={(e) => setPassword(e.target.value)}
+   200→                  required
+   201→                  autoComplete="current-password"
+   202→                />
+   203→              </div>
+   204→              <Button
+   205→                type="submit"
+   206→                disabled={loading}
+   207→                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+   208→              >
+   209→                {loading ? "…" : t("admin.login")}
+   210→              </Button>
+   211→            </form>
+   212→          </CardContent>
+   213→        </Card>
+   214→
+   215→        <Card className="bg-amber-50 border-amber-200 dark:bg-amber-950/30 dark:border-amber-900/50">
+   216→          <CardContent className="py-4">
+   217→            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-semibold text-sm mb-1">
+   218→              <KeyRound className="h-4 w-4" />
+   219→              Demo Credentials
+   220→            </div>
+   221→            <div className="text-amber-700 dark:text-amber-400 text-sm font-mono">
+   222→              {t("admin.username")}: <b>admin</b> · {t("admin.password")}: <b>mura2024</b>
+   223→            </div>
+   224→          </CardContent>
+   225→        </Card>
+   226→      </div>
+   227→    </div>
+   228→  );
+   229→}
+   230→
+   231→// ============================================================================
+   232→// ML INPUTS — 3 fields (ID / EN / AR)
+   233→// ============================================================================
+   234→function MLInputs({
+   235→  label,
+   236→  value,
+   237→  onChange,
+   238→  multiline = false,
+   239→  rows = 3,
+   240→}: {
+   241→  label: string;
+   242→  value: ML;
+   243→  onChange: (m: ML) => void;
+   244→  multiline?: boolean;
+   245→  rows?: number;
+   246→}) {
+   247→  const langs: {
+   248→    k: keyof ML;
+   249→    name: string;
+   250→    dir: "ltr" | "rtl";
+   251→    font?: string;
+   252→  }[] = [
+   253→    { k: "id", name: "Indonesia", dir: "ltr" },
+   254→    { k: "en", name: "English", dir: "ltr" },
+   255→    { k: "ar", name: "العربية", dir: "rtl", font: "font-arabic" },
+   256→  ];
+   257→  return (
+   258→    <div className="space-y-2">
+   259→      <Label className="text-sm font-semibold">{label}</Label>
+   260→      <div className="grid gap-3 md:grid-cols-3">
+   261→        {langs.map((l) => (
+   262→          <div key={l.k} className="space-y-1.5">
+   263→            <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+   264→              {l.name}
+   265→            </Label>
+   266→            {multiline ? (
+   267→              <Textarea
+   268→                dir={l.dir}
+   269→                rows={rows}
+   270→                value={value[l.k]}
+   271→                onChange={(e) => onChange({ ...value, [l.k]: e.target.value })}
+   272→                className={`resize-y ${l.font || ""}`}
+   273→              />
+   274→            ) : (
+   275→              <Input
+   276→                dir={l.dir}
+   277→                value={value[l.k]}
+   278→                onChange={(e) => onChange({ ...value, [l.k]: e.target.value })}
+   279→                className={l.font || ""}
+   280→              />
+   281→            )}
+   282→          </div>
+   283→        ))}
+   284→      </div>
+   285→    </div>
+   286→  );
+   287→}
+   288→
+   289→// ============================================================================
+   290→// BADGES
+   291→// ============================================================================
+   292→function TypeBadge({ type }: { type: Member["type"] }) {
+   293→  const map: Record<Member["type"], string> = {
+   294→    PPIU: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+   295→    PIHK: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+   296→    BPW: "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/30",
+   297→  };
+   298→  return <Badge variant="outline" className={map[type]}>{type}</Badge>;
+   299→}
+   300→function StatusBadge({ status }: { status: string }) {
+   301→  const map: Record<string, string> = {
+   302→    active: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+   303→    suspended: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+   304→    inactive: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 border-zinc-500/30",
+   305→    published: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+   306→    draft: "bg-zinc-500/15 text-zinc-700 dark:text-zinc-300 border-zinc-500/30",
+   307→  };
+   308→  return <Badge variant="outline" className={map[status] || ""}>{status}</Badge>;
+   309→}
+   310→
+   311→// ============================================================================
+   312→// DASHBOARD SECTION
+   313→// ============================================================================
+   314→function DashboardSection({ onNavigate }: { onNavigate: (s: string) => void }) {
+   315→  const { t } = useI18n();
+   316→  const { data: stats, isLoading } = useStats();
+   317→
+   318→  const cards = [
+   319→    { label: `${t("admin.total")} · Anggota`, value: stats?.total ?? 0, icon: Users, color: "emerald" },
+   320→    { label: t("admin.active"), value: stats?.active ?? 0, icon: ShieldCheck, color: "teal" },
+   321→    { label: "PPIU", value: stats?.ppiu ?? 0, icon: Building2, color: "emerald" },
+   322→    { label: "PIHK", value: stats?.pihk ?? 0, icon: Building2, color: "amber" },
+   323→    { label: "BPW", value: stats?.bpw ?? 0, icon: Building2, color: "teal" },
+   324→    { label: "Provinsi", value: stats?.provinces ?? 0, icon: MapPin, color: "amber" },
+   325→    { label: t("admin.news"), value: stats?.news ?? 0, icon: Newspaper, color: "emerald" },
+   326→  ];
+   327→
+   328→  const colorMap: Record<string, string> = {
+   329→    emerald: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+   330→    teal: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
+   331→    amber: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+   332→  };
+   333→
+   334→  const quickLinks = [
+   335→    { k: "members", label: t("admin.members"), icon: Users },
+   336→    { k: "pages", label: t("admin.pages"), icon: FileText },
+   337→    { k: "news", label: t("admin.news"), icon: Newspaper },
+   338→    { k: "settings", label: t("admin.settings"), icon: SettingsIcon },
+   339→  ];
+   340→
+   341→  return (
+   342→    <div className="space-y-6">
+   343→      <div>
+   344→        <h2 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+   345→          {t("admin.dashboard")}
+   346→        </h2>
+   347→        <p className="text-muted-foreground text-sm">
+   348→          MURA CMS · Multilingual (ID / EN / AR)
+   349→        </p>
+   350→      </div>
+   351→
+   352→      <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+   353→        {isLoading
+   354→          ? Array.from({ length: 7 }).map((_, i) => (
+   355→              <Skeleton key={i} className="h-28 rounded-xl" />
+   356→            ))
+   357→          : cards.map((c, i) => {
+   358→              const Icon = c.icon;
+   359→              return (
+   360→                <Card key={i} className="overflow-hidden">
+   361→                  <CardContent className="p-4 space-y-3">
+   362→                    <div
+   363→                      className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${colorMap[c.color]}`}
+   364→                    >
+   365→                      <Icon className="h-5 w-5" />
+   366→                    </div>
+   367→                    <div>
+   368→                      <div className="text-3xl font-bold">{c.value}</div>
+   369→                      <div className="text-xs text-muted-foreground">{c.label}</div>
+   370→                    </div>
+   371→                  </CardContent>
+   372→                </Card>
+   373→              );
+   374→            })}
+   375→      </div>
+   376→
+   377→      <Separator />
+   378→
+   379→      <div>
+   380→        <h3 className="text-lg font-semibold mb-3">Quick Links</h3>
+   381→        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   382→          {quickLinks.map((q) => {
+   383→            const Icon = q.icon;
+   384→            return (
+   385→              <Button
+   386→                key={q.k}
+   387→                variant="outline"
+   388→                onClick={() => onNavigate(q.k)}
+   389→                className="justify-start h-auto py-4 hover:border-emerald-500/50 hover:bg-emerald-500/5"
+   390→              >
+   391→                <Icon className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+   392→                <span className="ml-2">{q.label}</span>
+   393→              </Button>
+   394→            );
+   395→          })}
+   396→        </div>
+   397→      </div>
+   398→    </div>
+   399→  );
+   400→}
+   401→
+   402→// ============================================================================
+   403→// MEMBERS SECTION (CRUD)
+   404→// ============================================================================
+   405→type MemberForm = {
+   406→  name: string;
+   407→  type: Member["type"];
+   408→  licenseNumber: string;
+   409→  city: string;
+   410→  province: string;
+   411→  address: string;
+   412→  phone: string;
+   413→  email: string;
+   414→  website: string;
+   415→  logo: string;
+   416→  rating: number;
+   417→  status: Member["status"];
+   418→  featured: boolean;
+   419→  joinDate: string;
+   420→};
+   421→
+   422→function MembersSection() {
+   423→  const { t, locale } = useI18n();
+   424→  const qc = useQueryClient();
+   425→  const { data: members, isLoading } = useMembers();
+   426→
+   427→  const [dialogOpen, setDialogOpen] = useState(false);
+   428→  const [editing, setEditing] = useState<Member | null>(null);
+   429→  const [saving, setSaving] = useState(false);
+   430→  const [deleteId, setDeleteId] = useState<string | null>(null);
+   431→  const [deleting, setDeleting] = useState(false);
+   432→  const [search, setSearch] = useState("");
+   433→
+   434→  const [form, setForm] = useState<MemberForm>({
+   435→    name: "",
+   436→    type: "PPIU",
+   437→    licenseNumber: "",
+   438→    city: "",
+   439→    province: "",
+   440→    address: "",
+   441→    phone: "",
+   442→    email: "",
+   443→    website: "",
+   444→    logo: "",
+   445→    rating: 0,
+   446→    status: "active",
+   447→    featured: false,
+   448→    joinDate: "",
+   449→  });
+   450→  const [descML, setDescML] = useState<ML>(emptyML);
+   451→
+   452→  function openCreate() {
+   453→    setEditing(null);
+   454→    setForm({
+   455→      name: "",
+   456→      type: "PPIU",
+   457→      licenseNumber: "",
+   458→      city: "",
+   459→      province: "",
+   460→      address: "",
+   461→      phone: "",
+   462→      email: "",
+   463→      website: "",
+   464→      logo: "",
+   465→      rating: 0,
+   466→      status: "active",
+   467→      featured: false,
+   468→      joinDate: "",
+   469→    });
+   470→    setDescML(emptyML);
+   471→    setDialogOpen(true);
+   472→  }
+   473→
+   474→  function openEdit(m: Member) {
+   475→    setEditing(m);
+   476→    setForm({
+   477→      name: m.name,
+   478→      type: m.type,
+   479→      licenseNumber: m.licenseNumber || "",
+   480→      city: m.city || "",
+   481→      province: m.province || "",
+   482→      address: m.address || "",
+   483→      phone: m.phone || "",
+   484→      email: m.email || "",
+   485→      website: m.website || "",
+   486→      logo: m.logo || "",
+   487→      rating: m.rating,
+   488→      status: m.status,
+   489→      featured: m.featured,
+   490→      joinDate: isoToDate(m.joinDate),
+   491→    });
+   492→    setDescML(parseML(m.description));
+   493→    setDialogOpen(true);
+   494→  }
+   495→
+   496→  async function save() {
+   497→    if (!form.name.trim()) {
+   498→      toast.error("Name required");
+   499→      return;
+   500→    }
+   501→    setSaving(true);
+   502→    const payload = {
+   503→      ...form,
+   504→      rating: Number(form.rating),
+   505→      description: toMLString(descML),
+   506→    };
+   507→    try {
+   508→      const url = editing ? `/api/members/${editing.id}` : "/api/members";
+   509→      const method = editing ? "PUT" : "POST";
+   510→      const res = await fetch(url, {
+   511→        method,
+   512→        headers: { "Content-Type": "application/json" },
+   513→        body: JSON.stringify(payload),
+   514→      });
+   515→      if (res.ok) {
+   516→        toast.success(
+   517→          (editing ? t("admin.edit") : t("admin.add")) + " ✓"
+   518→        );
+   519→        setDialogOpen(false);
+   520→        qc.invalidateQueries({ queryKey: ["members"] });
+   521→        qc.invalidateQueries({ queryKey: ["stats"] });
+   522→      } else {
+   523→        toast.error("Error saving member");
+   524→      }
+   525→    } catch {
+   526→      toast.error("Network error");
+   527→    } finally {
+   528→      setSaving(false);
+   529→    }
+   530→  }
+   531→
+   532→  async function confirmDelete() {
+   533→    if (!deleteId) return;
+   534→    setDeleting(true);
+   535→    try {
+   536→      const res = await fetch(`/api/members/${deleteId}`, { method: "DELETE" });
+   537→      if (res.ok) {
+   538→        toast.success(t("admin.delete") + " ✓");
+   539→        qc.invalidateQueries({ queryKey: ["members"] });
+   540→        qc.invalidateQueries({ queryKey: ["stats"] });
+   541→      } else {
+   542→        toast.error("Error deleting");
+   543→      }
+   544→    } catch {
+   545→      toast.error("Network error");
+   546→    } finally {
+   547→      setDeleting(false);
+   548→      setDeleteId(null);
+   549→    }
+   550→  }
+   551→
+   552→  const filtered = (members || []).filter(
+   553→    (m) =>
+   554→      !search ||
+   555→      m.name.toLowerCase().includes(search.toLowerCase()) ||
+   556→      (m.city || "").toLowerCase().includes(search.toLowerCase()) ||
+   557→      (m.licenseNumber || "").toLowerCase().includes(search.toLowerCase())
+   558→  );
+   559→
+   560→  return (
+   561→    <div className="space-y-4">
+   562→      <div className="flex flex-wrap items-center justify-between gap-3">
+   563→        <div>
+   564→          <h2 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+   565→            {t("admin.members")}
+   566→          </h2>
+   567→          <p className="text-muted-foreground text-sm">
+   568→            PPIU · PIHK · BPW — {members?.length ?? 0} total
+   569→          </p>
+   570→        </div>
+   571→        <Button
+   572→          onClick={openCreate}
+   573→          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+   574→        >
+   575→          <Plus className="h-4 w-4" />
+   576→          {t("admin.add")}
+   577→        </Button>
+   578→      </div>
+   579→
+   580→      <div className="relative max-w-md">
+   581→        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+   582→        <Input
+   583→          value={search}
+   584→          onChange={(e) => setSearch(e.target.value)}
+   585→          placeholder={t("admin.search")}
+   586→          className="pl-9"
+   587→        />
+   588→      </div>
+   589→
+   590→      <Card>
+   591→        <CardContent className="p-0">
+   592→          <ScrollArea className="h-[60vh]">
+   593→            {isLoading ? (
+   594→              <div className="p-4 space-y-2">
+   595→                {Array.from({ length: 6 }).map((_, i) => (
+   596→                  <Skeleton key={i} className="h-12 w-full" />
+   597→                ))}
+   598→              </div>
+   599→            ) : filtered.length === 0 ? (
+   600→              <div className="p-8 text-center text-muted-foreground text-sm">
+   601→                {t("members.empty")}
+   602→              </div>
+   603→            ) : (
+   604→              <Table>
+   605→                <TableHeader>
+   606→                  <TableRow>
+   607→                    <TableHead>Name</TableHead>
+   608→                    <TableHead>Type</TableHead>
+   609→                    <TableHead>City</TableHead>
+   610→                    <TableHead>Status</TableHead>
+   611→                    <TableHead className="text-center">Rating</TableHead>
+   612→                    <TableHead className="text-end">Actions</TableHead>
+   613→                  </TableRow>
+   614→                </TableHeader>
+   615→                <TableBody>
+   616→                  {filtered.map((m) => (
+   617→                    <TableRow key={m.id}>
+   618→                      <TableCell className="font-medium">
+   619→                        <div className="flex items-center gap-2">
+   620→                          {m.featured && (
+   621→                            <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500" />
+   622→                          )}
+   623→                          {m.name}
+   624→                        </div>
+   625→                      </TableCell>
+   626→                      <TableCell>
+   627→                        <TypeBadge type={m.type} />
+   628→                      </TableCell>
+   629→                      <TableCell className="text-sm text-muted-foreground">
+   630→                        {m.city || "—"}
+   631→                      </TableCell>
+   632→                      <TableCell>
+   633→                        <StatusBadge status={m.status} />
+   634→                      </TableCell>
+   635→                      <TableCell className="text-center">
+   636→                        <span className="inline-flex items-center gap-1 text-sm">
+   637→                          <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500" />
+   638→                          {m.rating}
+   639→                        </span>
+   640→                      </TableCell>
+   641→                      <TableCell className="text-end">
+   642→                        <div className="inline-flex gap-1">
+   643→                          <Button
+   644→                            size="sm"
+   645→                            variant="ghost"
+   646→                            onClick={() => openEdit(m)}
+   647→                          >
+   648→                            <Pencil className="h-4 w-4" />
+   649→                          </Button>
+   650→                          <Button
+   651→                            size="sm"
+   652→                            variant="ghost"
+   653→                            onClick={() => setDeleteId(m.id)}
+   654→                            className="text-destructive hover:text-destructive"
+   655→                          >
+   656→                            <Trash2 className="h-4 w-4" />
+   657→                          </Button>
+   658→                        </div>
+   659→                      </TableCell>
+   660→                    </TableRow>
+   661→                  ))}
+   662→                </TableBody>
+   663→              </Table>
+   664→            )}
+   665→          </ScrollArea>
+   666→        </CardContent>
+   667→      </Card>
+   668→
+   669→      {/* Member editor dialog */}
+   670→      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+   671→        <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto">
+   672→          <DialogHeader>
+   673→            <DialogTitle className="text-emerald-700 dark:text-emerald-400">
+   674→              {editing ? t("admin.edit") : t("admin.add")} · {t("admin.members")}
+   675→            </DialogTitle>
+   676→            <DialogDescription>
+   677→              Fill in member details. Description supports 3 languages.
+   678→            </DialogDescription>
+   679→          </DialogHeader>
+   680→
+   681→          <div className="space-y-4">
+   682→            <div className="grid gap-3 md:grid-cols-2">
+   683→              <div className="space-y-1.5">
+   684→                <Label>Name *</Label>
+   685→                <Input
+   686→                  value={form.name}
+   687→                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+   688→                />
+   689→              </div>
+   690→              <div className="space-y-1.5">
+   691→                <Label>Type</Label>
+   692→                <Select
+   693→                  value={form.type}
+   694→                  onValueChange={(v) =>
+   695→                    setForm({ ...form, type: v as Member["type"] })
+   696→                  }
+   697→                >
+   698→                  <SelectTrigger className="w-full">
+   699→                    <SelectValue />
+   700→                  </SelectTrigger>
+   701→                  <SelectContent>
+   702→                    <SelectItem value="PPIU">PPIU</SelectItem>
+   703→                    <SelectItem value="PIHK">PIHK</SelectItem>
+   704→                    <SelectItem value="BPW">BPW</SelectItem>
+   705→                  </SelectContent>
+   706→                </Select>
+   707→              </div>
+   708→            </div>
+   709→
+   710→            <div className="grid gap-3 md:grid-cols-3">
+   711→              <div className="space-y-1.5">
+   712→                <Label>License No.</Label>
+   713→                <Input
+   714→                  value={form.licenseNumber}
+   715→                  onChange={(e) =>
+   716→                    setForm({ ...form, licenseNumber: e.target.value })
+   717→                  }
+   718→                />
+   719→              </div>
+   720→              <div className="space-y-1.5">
+   721→                <Label>City</Label>
+   722→                <Input
+   723→                  value={form.city}
+   724→                  onChange={(e) => setForm({ ...form, city: e.target.value })}
+   725→                />
+   726→              </div>
+   727→              <div className="space-y-1.5">
+   728→                <Label>Province</Label>
+   729→                <Input
+   730→                  value={form.province}
+   731→                  onChange={(e) =>
+   732→                    setForm({ ...form, province: e.target.value })
+   733→                  }
+   734→                />
+   735→              </div>
+   736→            </div>
+   737→
+   738→            <div className="space-y-1.5">
+   739→              <Label>Address</Label>
+   740→              <Input
+   741→                value={form.address}
+   742→                onChange={(e) => setForm({ ...form, address: e.target.value })}
+   743→              />
+   744→            </div>
+   745→
+   746→            <div className="grid gap-3 md:grid-cols-3">
+   747→              <div className="space-y-1.5">
+   748→                <Label>Phone</Label>
+   749→                <Input
+   750→                  value={form.phone}
+   751→                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+   752→                />
+   753→              </div>
+   754→              <div className="space-y-1.5">
+   755→                <Label>Email</Label>
+   756→                <Input
+   757→                  type="email"
+   758→                  value={form.email}
+   759→                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+   760→                />
+   761→              </div>
+   762→              <div className="space-y-1.5">
+   763→                <Label>Website</Label>
+   764→                <Input
+   765→                  value={form.website}
+   766→                  onChange={(e) =>
+   767→                    setForm({ ...form, website: e.target.value })
+   768→                  }
+   769→                />
+   770→              </div>
+   771→            </div>
+   772→
+   773→            <div className="grid gap-3 md:grid-cols-3">
+   774→              <div className="space-y-1.5">
+   775→                <Label>Logo URL</Label>
+   776→                <Input
+   777→                  value={form.logo}
+   778→                  onChange={(e) => setForm({ ...form, logo: e.target.value })}
+   779→                />
+   780→              </div>
+   781→              <div className="space-y-1.5">
+   782→                <Label>Rating (0–5)</Label>
+   783→                <Input
+   784→                  type="number"
+   785→                  min={0}
+   786→                  max={5}
+   787→                  step={0.1}
+   788→                  value={form.rating}
+   789→                  onChange={(e) =>
+   790→                    setForm({ ...form, rating: Number(e.target.value) })
+   791→                  }
+   792→                />
+   793→              </div>
+   794→              <div className="space-y-1.5">
+   795→                <Label>Join Date</Label>
+   796→                <Input
+   797→                  type="date"
+   798→                  value={form.joinDate}
+   799→                  onChange={(e) =>
+   800→                    setForm({ ...form, joinDate: e.target.value })
+   801→                  }
+   802→                />
+   803→              </div>
+   804→            </div>
+   805→
+   806→            <div className="grid gap-3 md:grid-cols-2">
+   807→              <div className="space-y-1.5">
+   808→                <Label>Status</Label>
+   809→                <Select
+   810→                  value={form.status}
+   811→                  onValueChange={(v) =>
+   812→                    setForm({ ...form, status: v as Member["status"] })
+   813→                  }
+   814→                >
+   815→                  <SelectTrigger className="w-full">
+   816→                    <SelectValue />
+   817→                  </SelectTrigger>
+   818→                  <SelectContent>
+   819→                    <SelectItem value="active">Active</SelectItem>
+   820→                    <SelectItem value="suspended">Suspended</SelectItem>
+   821→                    <SelectItem value="inactive">Inactive</SelectItem>
+   822→                  </SelectContent>
+   823→                </Select>
+   824→              </div>
+   825→              <div className="flex items-center gap-3 pt-6">
+   826→                <Switch
+   827→                  checked={form.featured}
+   828→                  onCheckedChange={(c) => setForm({ ...form, featured: c })}
+   829→                />
+   830→                <Label>Featured member</Label>
+   831→              </div>
+   832→            </div>
+   833→
+   834→            <Separator />
+   835→
+   836→            <MLInputs
+   837→              label="Description (Multilingual)"
+   838→              value={descML}
+   839→              onChange={setDescML}
+   840→              multiline
+   841→              rows={4}
+   842→            />
+   843→          </div>
+   844→
+   845→          <DialogFooter>
+   846→            <Button
+   847→              variant="outline"
+   848→              onClick={() => setDialogOpen(false)}
+   849→              disabled={saving}
+   850→            >
+   851→              {t("admin.cancel")}
+   852→            </Button>
+   853→            <Button
+   854→              onClick={save}
+   855→              disabled={saving}
+   856→              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+   857→            >
+   858→              <Save className="h-4 w-4" />
+   859→              {saving ? "…" : t("admin.save")}
+   860→            </Button>
+   861→          </DialogFooter>
+   862→        </DialogContent>
+   863→      </Dialog>
+   864→
+   865→      {/* Delete confirm */}
+   866→      <AlertDialog
+   867→        open={!!deleteId}
+   868→        onOpenChange={(o) => !o && setDeleteId(null)}
+   869→      >
+   870→        <AlertDialogContent>
+   871→          <AlertDialogHeader>
+   872→            <AlertDialogTitle>{t("admin.delete")}</AlertDialogTitle>
+   873→            <AlertDialogDescription>
+   874→              {t("admin.confirmDelete")}
+   875→            </AlertDialogDescription>
+   876→          </AlertDialogHeader>
+   877→          <AlertDialogFooter>
+   878→            <AlertDialogCancel disabled={deleting}>
+   879→              {t("admin.cancel")}
+   880→            </AlertDialogCancel>
+   881→            <AlertDialogAction
+   882→              onClick={confirmDelete}
+   883→              disabled={deleting}
+   884→              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+   885→            >
+   886→              {deleting ? "…" : t("admin.delete")}
+   887→            </AlertDialogAction>
+   888→          </AlertDialogFooter>
+   889→        </AlertDialogContent>
+   890→      </AlertDialog>
+   891→    </div>
+   892→  );
+   893→}
+   894→
+   895→// ============================================================================
+   896→// PAGES SECTION (CMS — WordPress-like)
+   897→// ============================================================================
+   898→type PageForm = {
+   899→  slug: string;
+   900→  menuOrder: number;
+   901→  showInMenu: boolean;
+   902→  status: CmsPage["status"];
+   903→  layout: string;
+   904→  featuredImage: string;
+   905→};
+   906→
+   907→function PagesSection() {
+   908→  const { t } = useI18n();
+   909→  const qc = useQueryClient();
+   910→  const { data: pages, isLoading } = useAllPages();
+   911→
+   912→  const [dialogOpen, setDialogOpen] = useState(false);
+   913→  const [editing, setEditing] = useState<CmsPage | null>(null);
+   914→  const [saving, setSaving] = useState(false);
+   915→  const [deleteSlug, setDeleteSlug] = useState<string | null>(null);
+   916→  const [deleting, setDeleting] = useState(false);
+   917→  const [previewLang, setPreviewLang] = useState<"id" | "en" | "ar">("id");
+   918→  const [slugTouched, setSlugTouched] = useState(false);
+   919→
+   920→  const [form, setForm] = useState<PageForm>({
+   921→    slug: "",
+   922→    menuOrder: 0,
+   923→    showInMenu: false,
+   924→    status: "draft",
+   925→    layout: "default",
+   926→    featuredImage: "",
+   927→  });
+   928→  const [titleML, setTitleML] = useState<ML>(emptyML);
+   929→  const [excerptML, setExcerptML] = useState<ML>(emptyML);
+   930→  const [contentML, setContentML] = useState<ML>(emptyML);
+   931→
+   932→  function openCreate() {
+   933→    setEditing(null);
+   934→    setForm({
+   935→      slug: "",
+   936→      menuOrder: 0,
+   937→      showInMenu: false,
+   938→      status: "draft",
+   939→      layout: "default",
+   940→      featuredImage: "",
+   941→    });
+   942→    setTitleML(emptyML);
+   943→    setExcerptML(emptyML);
+   944→    setContentML(emptyML);
+   945→    setSlugTouched(false);
+   946→    setPreviewLang("id");
+   947→    setDialogOpen(true);
+   948→  }
+   949→
+   950→  function openEdit(p: CmsPage) {
+   951→    setEditing(p);
+   952→    setForm({
+   953→      slug: p.slug,
+   954→      menuOrder: p.menuOrder,
+   955→      showInMenu: p.showInMenu,
+   956→      status: p.status,
+   957→      layout: p.layout || "default",
+   958→      featuredImage: p.featuredImage || "",
+   959→    });
+   960→    setTitleML(parseML(p.title));
+   961→    setExcerptML(parseML(p.excerpt));
+   962→    setContentML(parseML(p.content));
+   963→    setSlugTouched(true);
+   964→    setPreviewLang("id");
+   965→    setDialogOpen(true);
+   966→  }
+   967→
+   968→  // Auto-suggest slug from ID title
+   969→  useEffect(() => {
+   970→    if (!slugTouched && titleML.id) {
+   971→      setForm((f) => ({ ...f, slug: slugify(titleML.id) }));
+   972→    }
+   973→  }, [titleML.id, slugTouched]);
+   974→
+   975→  async function save() {
+   976→    if (!form.slug.trim()) {
+   977→      toast.error("Slug required");
+   978→      return;
+   979→    }
+   980→    if (!titleML.id && !titleML.en && !titleML.ar) {
+   981→      toast.error("Title required (at least one language)");
+   982→      return;
+   983→    }
+   984→    setSaving(true);
+   985→    const payload = {
+   986→      slug: form.slug,
+   987→      title: toMLString(titleML),
+   988→      excerpt: toMLString(excerptML),
+   989→      content: toMLString(contentML),
+   990→      featuredImage: form.featuredImage || null,
+   991→      status: form.status,
+   992→      showInMenu: form.showInMenu,
+   993→      menuOrder: Number(form.menuOrder),
+   994→      layout: form.layout,
+   995→    };
+   996→    try {
+   997→      const url = editing ? `/api/pages/${editing.slug}` : "/api/pages";
+   998→      const method = editing ? "PUT" : "POST";
+   999→      const res = await fetch(url, {
+  1000→        method,
+  1001→        headers: { "Content-Type": "application/json" },
+  1002→        body: JSON.stringify(payload),
+  1003→      });
+  1004→      if (res.ok) {
+  1005→        toast.success(
+  1006→          (editing ? t("admin.edit") : t("admin.add")) + " ✓"
+  1007→        );
+  1008→        setDialogOpen(false);
+  1009→        qc.invalidateQueries({ queryKey: ["pages"] });
+  1010→      } else {
+  1011→        const err = await res.json().catch(() => ({}));
+  1012→        toast.error(err.error || "Error saving page");
+  1013→      }
+  1014→    } catch {
+  1015→      toast.error("Network error");
+  1016→    } finally {
+  1017→      setSaving(false);
+  1018→    }
+  1019→  }
+  1020→
+  1021→  async function confirmDelete() {
+  1022→    if (!deleteSlug) return;
+  1023→    setDeleting(true);
+  1024→    try {
+  1025→      const res = await fetch(`/api/pages/${deleteSlug}`, {
+  1026→        method: "DELETE",
+  1027→      });
+  1028→      if (res.ok) {
+  1029→        toast.success(t("admin.delete") + " ✓");
+  1030→        qc.invalidateQueries({ queryKey: ["pages"] });
+  1031→      } else {
+  1032→        toast.error("Error deleting");
+  1033→      }
+  1034→    } catch {
+  1035→      toast.error("Network error");
+  1036→    } finally {
+  1037→      setDeleting(false);
+  1038→      setDeleteSlug(null);
+  1039→    }
+  1040→  }
+  1041→
+  1042→  const langs: { k: "id" | "en" | "ar"; name: string; dir: "ltr" | "rtl"; font?: string }[] = [
+  1043→    { k: "id", name: "ID", dir: "ltr" },
+  1044→    { k: "en", name: "EN", dir: "ltr" },
+  1045→    { k: "ar", name: "AR", dir: "rtl", font: "font-arabic" },
+  1046→  ];
+  1047→
+  1048→  return (
+  1049→    <div className="space-y-4">
+  1050→      <div className="flex flex-wrap items-center justify-between gap-3">
+  1051→        <div>
+  1052→          <h2 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+  1053→            {t("admin.pages")}
+  1054→          </h2>
+  1055→          <p className="text-muted-foreground text-sm">
+  1056→            CMS Pages · {pages?.length ?? 0} total
+  1057→          </p>
+  1058→        </div>
+  1059→        <Button
+  1060→          onClick={openCreate}
+  1061→          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+  1062→        >
+  1063→          <Plus className="h-4 w-4" />
+  1064→          {t("admin.add")}
+  1065→        </Button>
+  1066→      </div>
+  1067→
+  1068→      <Card>
+  1069→        <CardContent className="p-0">
+  1070→          <ScrollArea className="h-[60vh]">
+  1071→            {isLoading ? (
+  1072→              <div className="p-4 space-y-2">
+  1073→                {Array.from({ length: 5 }).map((_, i) => (
+  1074→                  <Skeleton key={i} className="h-12 w-full" />
+  1075→                ))}
+  1076→              </div>
+  1077→            ) : (pages || []).length === 0 ? (
+  1078→              <div className="p-8 text-center text-muted-foreground text-sm">
+  1079→                No pages yet.
+  1080→              </div>
+  1081→            ) : (
+  1082→              <Table>
+  1083→                <TableHeader>
+  1084→                  <TableRow>
+  1085→                    <TableHead>Title</TableHead>
+  1086→                    <TableHead>Slug</TableHead>
+  1087→                    <TableHead>Status</TableHead>
+  1088→                    <TableHead className="text-center">Menu</TableHead>
+  1089→                    <TableHead className="text-center">Order</TableHead>
+  1090→                    <TableHead className="text-end">Actions</TableHead>
+  1091→                  </TableRow>
+  1092→                </TableHeader>
+  1093→                <TableBody>
+  1094→                  {(pages || []).map((p) => (
+  1095→                    <TableRow key={p.id}>
+  1096→                      <TableCell className="font-medium">
+  1097→                        {ml(p.title, "id") || ml(p.title, "en") || p.slug}
+  1098→                      </TableCell>
+  1099→                      <TableCell className="text-sm text-muted-foreground font-mono">
+  1100→                        /{p.slug}
+  1101→                      </TableCell>
+  1102→                      <TableCell>
+  1103→                        <StatusBadge status={p.status} />
+  1104→                      </TableCell>
+  1105→                      <TableCell className="text-center">
+  1106→                        {p.showInMenu ? (
+  1107→                          <Badge variant="outline" className="text-emerald-600 border-emerald-500/30">
+  1108→                            ✓
+  1109→                          </Badge>
+  1110→                        ) : (
+  1111→                          <span className="text-muted-foreground">—</span>
+  1112→                        )}
+  1113→                      </TableCell>
+  1114→                      <TableCell className="text-center text-sm">
+  1115→                        {p.menuOrder}
+  1116→                      </TableCell>
+  1117→                      <TableCell className="text-end">
+  1118→                        <div className="inline-flex gap-1">
+  1119→                          <Button
+  1120→                            size="sm"
+  1121→                            variant="ghost"
+  1122→                            onClick={() => openEdit(p)}
+  1123→                          >
+  1124→                            <Pencil className="h-4 w-4" />
+  1125→                          </Button>
+  1126→                          <Button
+  1127→                            size="sm"
+  1128→                            variant="ghost"
+  1129→                            onClick={() => setDeleteSlug(p.slug)}
+  1130→                            className="text-destructive hover:text-destructive"
+  1131→                          >
+  1132→                            <Trash2 className="h-4 w-4" />
+  1133→                          </Button>
+  1134→                        </div>
+  1135→                      </TableCell>
+  1136→                    </TableRow>
+  1137→                  ))}
+  1138→                </TableBody>
+  1139→              </Table>
+  1140→            )}
+  1141→          </ScrollArea>
+  1142→        </CardContent>
+  1143→      </Card>
+  1144→
+  1145→      {/* Page editor dialog */}
+  1146→      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+  1147→        <DialogContent className="sm:max-w-5xl max-h-[92vh] overflow-y-auto">
+  1148→          <DialogHeader>
+  1149→            <DialogTitle className="text-emerald-700 dark:text-emerald-400">
+  1150→              {editing ? t("admin.edit") : t("admin.add")} · {t("admin.pages")}
+  1151→            </DialogTitle>
+  1152→            <DialogDescription>
+  1153→              WordPress-like page editor. Title, excerpt, and content support
+  1154→              ID / EN / AR.
+  1155→            </DialogDescription>
+  1156→          </DialogHeader>
+  1157→
+  1158→          <div className="space-y-5">
+  1159→            {/* Meta row */}
+  1160→            <div className="grid gap-3 md:grid-cols-3">
+  1161→              <div className="space-y-1.5 md:col-span-1">
+  1162→                <Label>Slug *</Label>
+  1163→                <Input
+  1164→                  value={form.slug}
+  1165→                  onChange={(e) => {
+  1166→                    setForm({ ...form, slug: e.target.value });
+  1167→                    setSlugTouched(true);
+  1168→                  }}
+  1169→                  placeholder="about-mura"
+  1170→                  className="font-mono"
+  1171→                />
+  1172→              </div>
+  1173→              <div className="space-y-1.5">
+  1174→                <Label>Status</Label>
+  1175→                <Select
+  1176→                  value={form.status}
+  1177→                  onValueChange={(v) =>
+  1178→                    setForm({ ...form, status: v as CmsPage["status"] })
+  1179→                  }
+  1180→                >
+  1181→                  <SelectTrigger className="w-full">
+  1182→                    <SelectValue />
+  1183→                  </SelectTrigger>
+  1184→                  <SelectContent>
+  1185→                    <SelectItem value="published">{t("admin.published")}</SelectItem>
+  1186→                    <SelectItem value="draft">{t("admin.draft")}</SelectItem>
+  1187→                  </SelectContent>
+  1188→                </Select>
+  1189→              </div>
+  1190→              <div className="space-y-1.5">
+  1191→                <Label>Layout</Label>
+  1192→                <Select
+  1193→                  value={form.layout}
+  1194→                  onValueChange={(v) => setForm({ ...form, layout: v })}
+  1195→                >
+  1196→                  <SelectTrigger className="w-full">
+  1197→                    <SelectValue />
+  1198→                  </SelectTrigger>
+  1199→                  <SelectContent>
+  1200→                    <SelectItem value="default">Default</SelectItem>
+  1201→                    <SelectItem value="full">Full Width</SelectItem>
+  1202→                    <SelectItem value="sidebar">With Sidebar</SelectItem>
+  1203→                    <SelectItem value="landing">Landing</SelectItem>
+  1204→                  </SelectContent>
+  1205→                </Select>
+  1206→              </div>
+  1207→            </div>
+  1208→
+  1209→            <div className="grid gap-3 md:grid-cols-3">
+  1210→              <div className="space-y-1.5">
+  1211→                <Label>Menu Order</Label>
+  1212→                <Input
+  1213→                  type="number"
+  1214→                  value={form.menuOrder}
+  1215→                  onChange={(e) =>
+  1216→                    setForm({ ...form, menuOrder: Number(e.target.value) })
+  1217→                  }
+  1218→                />
+  1219→              </div>
+  1220→              <div className="flex items-center gap-3 pt-6 md:col-span-1">
+  1221→                <Switch
+  1222→                  checked={form.showInMenu}
+  1223→                  onCheckedChange={(c) =>
+  1224→                    setForm({ ...form, showInMenu: c })
+  1225→                  }
+  1226→                />
+  1227→                <Label>Show in menu</Label>
+  1228→              </div>
+  1229→              <div className="space-y-1.5 md:col-span-1">
+  1230→                <Label>Featured Image URL</Label>
+  1231→                <Input
+  1232→                  value={form.featuredImage}
+  1233→                  onChange={(e) =>
+  1234→                    setForm({ ...form, featuredImage: e.target.value })
+  1235→                  }
+  1236→                  placeholder="/mura/..."
+  1237→                />
+  1238→              </div>
+  1239→            </div>
+  1240→
+  1241→            <Separator />
+  1242→
+  1243→            <MLInputs
+  1244→              label="Title (Multilingual)"
+  1245→              value={titleML}
+  1246→              onChange={setTitleML}
+  1247→            />
+  1248→
+  1249→            <MLInputs
+  1250→              label="Excerpt (Multilingual)"
+  1251→              value={excerptML}
+  1252→              onChange={setExcerptML}
+  1253→              multiline
+  1254→              rows={2}
+  1255→            />
+  1256→
+  1257→            <Separator />
+  1258→
+  1259→            {/* Markdown content editor with live preview */}
+  1260→            <div className="space-y-2">
+  1261→              <div className="flex items-center justify-between flex-wrap gap-2">
+  1262→                <Label className="text-sm font-semibold">
+  1263→                  Content (Markdown · Multilingual)
+  1264→                </Label>
+  1265→                <div className="flex items-center gap-2">
+  1266→                  <span className="text-xs text-muted-foreground">Preview:</span>
+  1267→                  <Tabs
+  1268→                    value={previewLang}
+  1269→                    onValueChange={(v) => setPreviewLang(v as "id" | "en" | "ar")}
+  1270→                  >
+  1271→                    <TabsList className="h-8">
+  1272→                      {langs.map((l) => (
+  1273→                        <TabsTrigger key={l.k} value={l.k} className="text-xs px-2">
+  1274→                          {l.name}
+  1275→                        </TabsTrigger>
+  1276→                      ))}
+  1277→                    </TabsList>
+  1278→                  </Tabs>
+  1279→                </div>
+  1280→              </div>
+  1281→
+  1282→              <div className="grid gap-3 lg:grid-cols-2">
+  1283→                {/* Editor: 3 textareas */}
+  1284→                <div className="space-y-2">
+  1285→                  {langs.map((l) => (
+  1286→                    <div key={l.k} className="space-y-1">
+  1287→                      <Label className="text-xs text-muted-foreground uppercase">
+  1288→                        {l.name} Content
+  1289→                      </Label>
+  1290→                      <Textarea
+  1291→                        dir={l.dir}
+  1292→                        rows={8}
+  1293→                        value={contentML[l.k]}
+  1294→                        onChange={(e) =>
+  1295→                          setContentML({
+  1296→                            ...contentML,
+  1297→                            [l.k]: e.target.value,
+  1298→                          })
+  1299→                        }
+  1300→                        className={`resize-y font-mono text-sm ${l.font || ""}`}
+  1301→                        placeholder="# Heading&#10;Write **markdown** here…"
+  1302→                      />
+  1303→                    </div>
+  1304→                  ))}
+  1305→                </div>
+  1306→
+  1307→                {/* Live preview */}
+  1308→                <div className="space-y-1">
+  1309→                  <Label className="text-xs text-muted-foreground uppercase flex items-center gap-1">
+  1310→                    <Eye className="h-3 w-3" /> Preview · {previewLang.toUpperCase()}
+  1311→                  </Label>
+  1312→                  <div className="min-h-[16rem] rounded-md border border-emerald-500/20 bg-emerald-500/[0.02] p-4 overflow-y-auto max-h-[40vh]">
+  1313→                    <div
+  1314→                      className="prose-mura max-w-none"
+  1315→                      dir={previewLang === "ar" ? "rtl" : "ltr"}
+  1316→                    >
+  1317→                      {contentML[previewLang] ? (
+  1318→                        <ReactMarkdown>
+  1319→                          {contentML[previewLang]}
+  1320→                        </ReactMarkdown>
+  1321→                      ) : (
+  1322→                        <span className="text-muted-foreground text-sm">
+  1323→                          Nothing to preview yet.
+  1324→                        </span>
+  1325→                      )}
+  1326→                    </div>
+  1327→                  </div>
+  1328→                </div>
+  1329→              </div>
+  1330→            </div>
+  1331→          </div>
+  1332→
+  1333→          <DialogFooter>
+  1334→            <Button
+  1335→              variant="outline"
+  1336→              onClick={() => setDialogOpen(false)}
+  1337→              disabled={saving}
+  1338→            >
+  1339→              {t("admin.cancel")}
+  1340→            </Button>
+  1341→            <Button
+  1342→              onClick={save}
+  1343→              disabled={saving}
+  1344→              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+  1345→            >
+  1346→              <Save className="h-4 w-4" />
+  1347→              {saving ? "…" : t("admin.save")}
+  1348→            </Button>
+  1349→          </DialogFooter>
+  1350→        </DialogContent>
+  1351→      </Dialog>
+  1352→
+  1353→      <AlertDialog
+  1354→        open={!!deleteSlug}
+  1355→        onOpenChange={(o) => !o && setDeleteSlug(null)}
+  1356→      >
+  1357→        <AlertDialogContent>
+  1358→          <AlertDialogHeader>
+  1359→            <AlertDialogTitle>{t("admin.delete")}</AlertDialogTitle>
+  1360→            <AlertDialogDescription>
+  1361→              {t("admin.confirmDelete")}
+  1362→            </AlertDialogDescription>
+  1363→          </AlertDialogHeader>
+  1364→          <AlertDialogFooter>
+  1365→            <AlertDialogCancel disabled={deleting}>
+  1366→              {t("admin.cancel")}
+  1367→            </AlertDialogCancel>
+  1368→            <AlertDialogAction
+  1369→              onClick={confirmDelete}
+  1370→              disabled={deleting}
+  1371→              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+  1372→            >
+  1373→              {deleting ? "…" : t("admin.delete")}
+  1374→            </AlertDialogAction>
+  1375→          </AlertDialogFooter>
+  1376→        </AlertDialogContent>
+  1377→      </AlertDialog>
+  1378→    </div>
+  1379→  );
+  1380→}
+  1381→
+  1382→// ============================================================================
+  1383→// NEWS SECTION (CRUD)
+  1384→// ============================================================================
+  1385→type NewsForm = {
+  1386→  slug: string;
+  1387→  category: string;
+  1388→  coverImage: string;
+  1389→  status: string;
+  1390→  publishedAt: string;
+  1391→};
+  1392→
+  1393→function NewsSection() {
+  1394→  const { t } = useI18n();
+  1395→  const qc = useQueryClient();
+  1396→  const { data: news, isLoading } = useNews();
+  1397→
+  1398→  const [dialogOpen, setDialogOpen] = useState(false);
+  1399→  const [editing, setEditing] = useState<NewsArticle | null>(null);
+  1400→  const [saving, setSaving] = useState(false);
+  1401→  const [deleteSlug, setDeleteSlug] = useState<string | null>(null);
+  1402→  const [deleting, setDeleting] = useState(false);
+  1403→  const [previewLang, setPreviewLang] = useState<"id" | "en" | "ar">("id");
+  1404→  const [slugTouched, setSlugTouched] = useState(false);
+  1405→
+  1406→  const [form, setForm] = useState<NewsForm>({
+  1407→    slug: "",
+  1408→    category: "umum",
+  1409→    coverImage: "",
+  1410→    status: "published",
+  1411→    publishedAt: "",
+  1412→  });
+  1413→  const [titleML, setTitleML] = useState<ML>(emptyML);
+  1414→  const [excerptML, setExcerptML] = useState<ML>(emptyML);
+  1415→  const [contentML, setContentML] = useState<ML>(emptyML);
+  1416→
+  1417→  function openCreate() {
+  1418→    setEditing(null);
+  1419→    setForm({
+  1420→      slug: "",
+  1421→      category: "umum",
+  1422→      coverImage: "",
+  1423→      status: "published",
+  1424→      publishedAt: isoToDateTimeLocal(new Date().toISOString()),
+  1425→    });
+  1426→    setTitleML(emptyML);
+  1427→    setExcerptML(emptyML);
+  1428→    setContentML(emptyML);
+  1429→    setSlugTouched(false);
+  1430→    setPreviewLang("id");
+  1431→    setDialogOpen(true);
+  1432→  }
+  1433→
+  1434→  function openEdit(n: NewsArticle) {
+  1435→    setEditing(n);
+  1436→    setForm({
+  1437→      slug: n.slug,
+  1438→      category: n.category || "umum",
+  1439→      coverImage: n.coverImage || "",
+  1440→      status: n.status || "published",
+  1441→      publishedAt: isoToDateTimeLocal(n.publishedAt),
+  1442→    });
+  1443→    setTitleML(parseML(n.title));
+  1444→    setExcerptML(parseML(n.excerpt));
+  1445→    setContentML(parseML(n.content));
+  1446→    setSlugTouched(true);
+  1447→    setPreviewLang("id");
+  1448→    setDialogOpen(true);
+  1449→  }
+  1450→
+  1451→  useEffect(() => {
+  1452→    if (!slugTouched && titleML.id) {
+  1453→      setForm((f) => ({ ...f, slug: slugify(titleML.id) }));
+  1454→    }
+  1455→  }, [titleML.id, slugTouched]);
+  1456→
+  1457→  async function save() {
+  1458→    if (!form.slug.trim()) {
+  1459→      toast.error("Slug required");
+  1460→      return;
+  1461→    }
+  1462→    setSaving(true);
+  1463→    const payload = {
+  1464→      slug: form.slug,
+  1465→      title: toMLString(titleML),
+  1466→      excerpt: toMLString(excerptML),
+  1467→      content: toMLString(contentML),
+  1468→      coverImage: form.coverImage || null,
+  1469→      category: form.category,
+  1470→      status: form.status,
+  1471→      publishedAt: form.publishedAt || new Date().toISOString(),
+  1472→    };
+  1473→    try {
+  1474→      const url = editing ? `/api/news/${editing.slug}` : "/api/news";
+  1475→      const method = editing ? "PUT" : "POST";
+  1476→      const res = await fetch(url, {
+  1477→        method,
+  1478→        headers: { "Content-Type": "application/json" },
+  1479→        body: JSON.stringify(payload),
+  1480→      });
+  1481→      if (res.ok) {
+  1482→        toast.success(
+  1483→          (editing ? t("admin.edit") : t("admin.add")) + " ✓"
+  1484→        );
+  1485→        setDialogOpen(false);
+  1486→        qc.invalidateQueries({ queryKey: ["news"] });
+  1487→        qc.invalidateQueries({ queryKey: ["stats"] });
+  1488→      } else {
+  1489→        const err = await res.json().catch(() => ({}));
+  1490→        toast.error(err.error || "Error saving news");
+  1491→      }
+  1492→    } catch {
+  1493→      toast.error("Network error");
+  1494→    } finally {
+  1495→      setSaving(false);
+  1496→    }
+  1497→  }
+  1498→
+  1499→  async function confirmDelete() {
+  1500→    if (!deleteSlug) return;
+  1501→    setDeleting(true);
+  1502→    try {
+  1503→      const res = await fetch(`/api/news/${deleteSlug}`, {
+  1504→        method: "DELETE",
+  1505→      });
+  1506→      if (res.ok) {
+  1507→        toast.success(t("admin.delete") + " ✓");
+  1508→        qc.invalidateQueries({ queryKey: ["news"] });
+  1509→        qc.invalidateQueries({ queryKey: ["stats"] });
+  1510→      } else {
+  1511→        toast.error("Error deleting");
+  1512→      }
+  1513→    } catch {
+  1514→      toast.error("Network error");
+  1515→    } finally {
+  1516→      setDeleting(false);
+  1517→      setDeleteSlug(null);
+  1518→    }
+  1519→  }
+  1520→
+  1521→  const langs: { k: "id" | "en" | "ar"; name: string; dir: "ltr" | "rtl"; font?: string }[] = [
+  1522→    { k: "id", name: "ID", dir: "ltr" },
+  1523→    { k: "en", name: "EN", dir: "ltr" },
+  1524→    { k: "ar", name: "AR", dir: "rtl", font: "font-arabic" },
+  1525→  ];
+  1526→
+  1527→  return (
+  1528→    <div className="space-y-4">
+  1529→      <div className="flex flex-wrap items-center justify-between gap-3">
+  1530→        <div>
+  1531→          <h2 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+  1532→            {t("admin.news")}
+  1533→          </h2>
+  1534→          <p className="text-muted-foreground text-sm">
+  1535→            News articles · {news?.length ?? 0} total
+  1536→          </p>
+  1537→        </div>
+  1538→        <Button
+  1539→          onClick={openCreate}
+  1540→          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+  1541→        >
+  1542→          <Plus className="h-4 w-4" />
+  1543→          {t("admin.add")}
+  1544→        </Button>
+  1545→      </div>
+  1546→
+  1547→      <Card>
+  1548→        <CardContent className="p-0">
+  1549→          <ScrollArea className="h-[60vh]">
+  1550→            {isLoading ? (
+  1551→              <div className="p-4 space-y-2">
+  1552→                {Array.from({ length: 5 }).map((_, i) => (
+  1553→                  <Skeleton key={i} className="h-16 w-full" />
+  1554→                ))}
+  1555→              </div>
+  1556→            ) : (news || []).length === 0 ? (
+  1557→              <div className="p-8 text-center text-muted-foreground text-sm">
+  1558→                No news articles yet.
+  1559→              </div>
+  1560→            ) : (
+  1561→              <Table>
+  1562→                <TableHeader>
+  1563→                  <TableRow>
+  1564→                    <TableHead>Cover</TableHead>
+  1565→                    <TableHead>Title</TableHead>
+  1566→                    <TableHead>Category</TableHead>
+  1567→                    <TableHead>Published</TableHead>
+  1568→                    <TableHead>Status</TableHead>
+  1569→                    <TableHead className="text-end">Actions</TableHead>
+  1570→                  </TableRow>
+  1571→                </TableHeader>
+  1572→                <TableBody>
+  1573→                  {(news || []).map((n) => (
+  1574→                    <TableRow key={n.id}>
+  1575→                      <TableCell>
+  1576→                        {n.coverImage ? (
+  1577→                          <img
+  1578→                            src={n.coverImage}
+  1579→                            alt=""
+  1580→                            className="h-10 w-14 rounded object-cover"
+  1581→                          />
+  1582→                        ) : (
+  1583→                          <div className="h-10 w-14 rounded bg-muted flex items-center justify-center">
+  1584→                            <Newspaper className="h-4 w-4 text-muted-foreground" />
+  1585→                          </div>
+  1586→                        )}
+  1587→                      </TableCell>
+  1588→                      <TableCell className="font-medium max-w-xs truncate">
+  1589→                        {ml(n.title, "id") || ml(n.title, "en") || n.slug}
+  1590→                      </TableCell>
+  1591→                      <TableCell>
+  1592→                        <Badge variant="outline" className="text-amber-700 border-amber-500/30">
+  1593→                          {n.category}
+  1594→                        </Badge>
+  1595→                      </TableCell>
+  1596→                      <TableCell className="text-sm text-muted-foreground">
+  1597→                        {n.publishedAt
+  1598→                          ? new Date(n.publishedAt).toLocaleDateString()
+  1599→                          : "—"}
+  1600→                      </TableCell>
+  1601→                      <TableCell>
+  1602→                        <StatusBadge status={n.status} />
+  1603→                      </TableCell>
+  1604→                      <TableCell className="text-end">
+  1605→                        <div className="inline-flex gap-1">
+  1606→                          <Button
+  1607→                            size="sm"
+  1608→                            variant="ghost"
+  1609→                            onClick={() => openEdit(n)}
+  1610→                          >
+  1611→                            <Pencil className="h-4 w-4" />
+  1612→                          </Button>
+  1613→                          <Button
+  1614→                            size="sm"
+  1615→                            variant="ghost"
+  1616→                            onClick={() => setDeleteSlug(n.slug)}
+  1617→                            className="text-destructive hover:text-destructive"
+  1618→                          >
+  1619→                            <Trash2 className="h-4 w-4" />
+  1620→                          </Button>
+  1621→                        </div>
+  1622→                      </TableCell>
+  1623→                    </TableRow>
+  1624→                  ))}
+  1625→                </TableBody>
+  1626→              </Table>
+  1627→            )}
+  1628→          </ScrollArea>
+  1629→        </CardContent>
+  1630→      </Card>
+  1631→
+  1632→      {/* News editor dialog */}
+  1633→      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+  1634→        <DialogContent className="sm:max-w-5xl max-h-[92vh] overflow-y-auto">
+  1635→          <DialogHeader>
+  1636→            <DialogTitle className="text-emerald-700 dark:text-emerald-400">
+  1637→              {editing ? t("admin.edit") : t("admin.add")} · {t("admin.news")}
+  1638→            </DialogTitle>
+  1639→            <DialogDescription>
+  1640→              News article editor. Title, excerpt, content support ID / EN / AR.
+  1641→            </DialogDescription>
+  1642→          </DialogHeader>
+  1643→
+  1644→          <div className="space-y-5">
+  1645→            <div className="grid gap-3 md:grid-cols-2">
+  1646→              <div className="space-y-1.5">
+  1647→                <Label>Slug *</Label>
+  1648→                <Input
+  1649→                  value={form.slug}
+  1650→                  onChange={(e) => {
+  1651→                    setForm({ ...form, slug: e.target.value });
+  1652→                    setSlugTouched(true);
+  1653→                  }}
+  1654→                  className="font-mono"
+  1655→                />
+  1656→              </div>
+  1657→              <div className="space-y-1.5">
+  1658→                <Label>Category</Label>
+  1659→                <Input
+  1660→                  value={form.category}
+  1661→                  onChange={(e) =>
+  1662→                    setForm({ ...form, category: e.target.value })
+  1663→                  }
+  1664→                />
+  1665→              </div>
+  1666→            </div>
+  1667→
+  1668→            <div className="grid gap-3 md:grid-cols-3">
+  1669→              <div className="space-y-1.5">
+  1670→                <Label>Status</Label>
+  1671→                <Select
+  1672→                  value={form.status}
+  1673→                  onValueChange={(v) => setForm({ ...form, status: v })}
+  1674→                >
+  1675→                  <SelectTrigger className="w-full">
+  1676→                    <SelectValue />
+  1677→                  </SelectTrigger>
+  1678→                  <SelectContent>
+  1679→                    <SelectItem value="published">{t("admin.published")}</SelectItem>
+  1680→                    <SelectItem value="draft">{t("admin.draft")}</SelectItem>
+  1681→                  </SelectContent>
+  1682→                </Select>
+  1683→              </div>
+  1684→              <div className="space-y-1.5 md:col-span-2">
+  1685→                <Label>Published At</Label>
+  1686→                <Input
+  1687→                  type="datetime-local"
+  1688→                  value={form.publishedAt}
+  1689→                  onChange={(e) =>
+  1690→                    setForm({ ...form, publishedAt: e.target.value })
+  1691→                  }
+  1692→                />
+  1693→              </div>
+  1694→            </div>
+  1695→
+  1696→            <div className="space-y-1.5">
+  1697→              <Label>Cover Image URL</Label>
+  1698→              <Input
+  1699→                value={form.coverImage}
+  1700→                onChange={(e) =>
+  1701→                  setForm({ ...form, coverImage: e.target.value })
+  1702→                }
+  1703→                placeholder="/mura/news-1.png"
+  1704→              />
+  1705→            </div>
+  1706→
+  1707→            <Separator />
+  1708→
+  1709→            <MLInputs label="Title (Multilingual)" value={titleML} onChange={setTitleML} />
+  1710→            <MLInputs
+  1711→              label="Excerpt (Multilingual)"
+  1712→              value={excerptML}
+  1713→              onChange={setExcerptML}
+  1714→              multiline
+  1715→              rows={2}
+  1716→            />
+  1717→
+  1718→            <Separator />
+  1719→
+  1720→            {/* Markdown content with live preview */}
+  1721→            <div className="space-y-2">
+  1722→              <div className="flex items-center justify-between flex-wrap gap-2">
+  1723→                <Label className="text-sm font-semibold">
+  1724→                  Content (Markdown · Multilingual)
+  1725→                </Label>
+  1726→                <div className="flex items-center gap-2">
+  1727→                  <span className="text-xs text-muted-foreground">Preview:</span>
+  1728→                  <Tabs
+  1729→                    value={previewLang}
+  1730→                    onValueChange={(v) => setPreviewLang(v as "id" | "en" | "ar")}
+  1731→                  >
+  1732→                    <TabsList className="h-8">
+  1733→                      {langs.map((l) => (
+  1734→                        <TabsTrigger key={l.k} value={l.k} className="text-xs px-2">
+  1735→                          {l.name}
+  1736→                        </TabsTrigger>
+  1737→                      ))}
+  1738→                    </TabsList>
+  1739→                  </Tabs>
+  1740→                </div>
+  1741→              </div>
+  1742→
+  1743→              <div className="grid gap-3 lg:grid-cols-2">
+  1744→                <div className="space-y-2">
+  1745→                  {langs.map((l) => (
+  1746→                    <div key={l.k} className="space-y-1">
+  1747→                      <Label className="text-xs text-muted-foreground uppercase">
+  1748→                        {l.name} Content
+  1749→                      </Label>
+  1750→                      <Textarea
+  1751→                        dir={l.dir}
+  1752→                        rows={8}
+  1753→                        value={contentML[l.k]}
+  1754→                        onChange={(e) =>
+  1755→                          setContentML({
+  1756→                            ...contentML,
+  1757→                            [l.k]: e.target.value,
+  1758→                          })
+  1759→                        }
+  1760→                        className={`resize-y font-mono text-sm ${l.font || ""}`}
+  1761→                      />
+  1762→                    </div>
+  1763→                  ))}
+  1764→                </div>
+  1765→
+  1766→                <div className="space-y-1">
+  1767→                  <Label className="text-xs text-muted-foreground uppercase flex items-center gap-1">
+  1768→                    <Eye className="h-3 w-3" /> Preview · {previewLang.toUpperCase()}
+  1769→                  </Label>
+  1770→                  <div className="min-h-[16rem] rounded-md border border-emerald-500/20 bg-emerald-500/[0.02] p-4 overflow-y-auto max-h-[40vh]">
+  1771→                    <div
+  1772→                      className="prose-mura max-w-none"
+  1773→                      dir={previewLang === "ar" ? "rtl" : "ltr"}
+  1774→                    >
+  1775→                      {contentML[previewLang] ? (
+  1776→                        <ReactMarkdown>
+  1777→                          {contentML[previewLang]}
+  1778→                        </ReactMarkdown>
+  1779→                      ) : (
+  1780→                        <span className="text-muted-foreground text-sm">
+  1781→                          Nothing to preview yet.
+  1782→                        </span>
+  1783→                      )}
+  1784→                    </div>
+  1785→                  </div>
+  1786→                </div>
+  1787→              </div>
+  1788→            </div>
+  1789→          </div>
+  1790→
+  1791→          <DialogFooter>
+  1792→            <Button
+  1793→              variant="outline"
+  1794→              onClick={() => setDialogOpen(false)}
+  1795→              disabled={saving}
+  1796→            >
+  1797→              {t("admin.cancel")}
+  1798→            </Button>
+  1799→            <Button
+  1800→              onClick={save}
+  1801→              disabled={saving}
+  1802→              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+  1803→            >
+  1804→              <Save className="h-4 w-4" />
+  1805→              {saving ? "…" : t("admin.save")}
+  1806→            </Button>
+  1807→          </DialogFooter>
+  1808→        </DialogContent>
+  1809→      </Dialog>
+  1810→
+  1811→      <AlertDialog
+  1812→        open={!!deleteSlug}
+  1813→        onOpenChange={(o) => !o && setDeleteSlug(null)}
+  1814→      >
+  1815→        <AlertDialogContent>
+  1816→          <AlertDialogHeader>
+  1817→            <AlertDialogTitle>{t("admin.delete")}</AlertDialogTitle>
+  1818→            <AlertDialogDescription>
+  1819→              {t("admin.confirmDelete")}
+  1820→            </AlertDialogDescription>
+  1821→          </AlertDialogHeader>
+  1822→          <AlertDialogFooter>
+  1823→            <AlertDialogCancel disabled={deleting}>
+  1824→              {t("admin.cancel")}
+  1825→            </AlertDialogCancel>
+  1826→            <AlertDialogAction
+  1827→              onClick={confirmDelete}
+  1828→              disabled={deleting}
+  1829→              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+  1830→            >
+  1831→              {deleting ? "…" : t("admin.delete")}
+  1832→            </AlertDialogAction>
+  1833→          </AlertDialogFooter>
+  1834→        </AlertDialogContent>
+  1835→      </AlertDialog>
+  1836→    </div>
+  1837→  );
+  1838→}
+  1839→
+  1840→// ============================================================================
+  1841→// SETTINGS SECTION
+  1842→// ============================================================================
+  1843→type SettingsForm = {
+  1844→  phone: string;
+  1845→  email: string;
+  1846→  whatsapp: string;
+  1847→};
+  1848→
+  1849→function SettingsSection() {
+  1850→  const { t } = useI18n();
+  1851→  const qc = useQueryClient();
+  1852→  const { data: settings, isLoading } = useSettings();
+  1853→
+  1854→  const [nameML, setNameML] = useState<ML>(emptyML);
+  1855→  const [shortNameML, setShortNameML] = useState<ML>(emptyML);
+  1856→  const [taglineML, setTaglineML] = useState<ML>(emptyML);
+  1857→  const [addressML, setAddressML] = useState<ML>(emptyML);
+  1858→  const [single, setSingle] = useState<SettingsForm>({
+  1859→    phone: "",
+  1860→    email: "",
+  1861→    whatsapp: "",
+  1862→  });
+  1863→  const [saving, setSaving] = useState(false);
+  1864→  const [loaded, setLoaded] = useState(false);
+  1865→
+  1866→  // Load settings into form once
+  1867→  useEffect(() => {
+  1868→    if (settings && !loaded) {
+  1869→      setNameML(parseML(settings.name));
+  1870→      setShortNameML(parseML(settings.shortName));
+  1871→      setTaglineML(parseML(settings.tagline));
+  1872→      setAddressML(parseML(settings.address));
+  1873→      setSingle({
+  1874→        phone: settings.phone || "",
+  1875→        email: settings.email || "",
+  1876→        whatsapp: settings.whatsapp || "",
+  1877→      });
+  1878→      setLoaded(true);
+  1879→    }
+  1880→  }, [settings, loaded]);
+  1881→
+  1882→  async function save() {
+  1883→    setSaving(true);
+  1884→    const payload = {
+  1885→      site: {
+  1886→        name: toMLString(nameML),
+  1887→        shortName: toMLString(shortNameML),
+  1888→        tagline: toMLString(taglineML),
+  1889→        address: toMLString(addressML),
+  1890→        phone: single.phone,
+  1891→        email: single.email,
+  1892→        whatsapp: single.whatsapp,
+  1893→      },
+  1894→    };
+  1895→    try {
+  1896→      const res = await fetch("/api/settings", {
+  1897→        method: "PUT",
+  1898→        headers: { "Content-Type": "application/json" },
+  1899→        body: JSON.stringify(payload),
+  1900→      });
+  1901→      if (res.ok) {
+  1902→        toast.success(t("admin.save") + " ✓");
+  1903→        qc.invalidateQueries({ queryKey: ["settings"] });
+  1904→      } else {
+  1905→        toast.error("Error saving settings");
+  1906→      }
+  1907→    } catch {
+  1908→      toast.error("Network error");
+  1909→    } finally {
+  1910→      setSaving(false);
+  1911→    }
+  1912→  }
+  1913→
+  1914→  if (isLoading) {
+  1915→    return (
+  1916→      <div className="space-y-4">
+  1917→        <Skeleton className="h-8 w-48" />
+  1918→        <Skeleton className="h-96 w-full" />
+  1919→      </div>
+  1920→    );
+  1921→  }
+  1922→
+  1923→  return (
+  1924→    <div className="space-y-5 max-w-4xl">
+  1925→      <div>
+  1926→        <h2 className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+  1927→          {t("admin.settings")}
+  1928→        </h2>
+  1929→        <p className="text-muted-foreground text-sm">
+  1930→          Site-wide settings. Multilingual fields support ID / EN / AR.
+  1931→        </p>
+  1932→      </div>
+  1933→
+  1934→      <Card>
+  1935→        <CardHeader>
+  1936→          <CardTitle className="text-lg flex items-center gap-2">
+  1937→            <Globe className="h-5 w-5 text-emerald-600" />
+  1938→            Site Identity
+  1939→          </CardTitle>
+  1940→        </CardHeader>
+  1941→        <CardContent className="space-y-5">
+  1942→          <MLInputs label="Site Name" value={nameML} onChange={setNameML} />
+  1943→          <MLInputs label="Short Name" value={shortNameML} onChange={setShortNameML} />
+  1944→          <MLInputs
+  1945→            label="Tagline"
+  1946→            value={taglineML}
+  1947→            onChange={setTaglineML}
+  1948→            multiline
+  1949→            rows={2}
+  1950→          />
+  1951→          <MLInputs
+  1952→            label="Address"
+  1953→            value={addressML}
+  1954→            onChange={setAddressML}
+  1955→            multiline
+  1956→            rows={2}
+  1957→          />
+  1958→        </CardContent>
+  1959→      </Card>
+  1960→
+  1961→      <Card>
+  1962→        <CardHeader>
+  1963→          <CardTitle className="text-lg flex items-center gap-2">
+  1964→            <Building2 className="h-5 w-5 text-emerald-600" />
+  1965→            Contact
+  1966→          </CardTitle>
+  1967→        </CardHeader>
+  1968→        <CardContent className="space-y-4">
+  1969→          <div className="grid gap-3 md:grid-cols-3">
+  1970→            <div className="space-y-1.5">
+  1971→              <Label>Phone</Label>
+  1972→              <Input
+  1973→                value={single.phone}
+  1974→                onChange={(e) => setSingle({ ...single, phone: e.target.value })}
+  1975→              />
+  1976→            </div>
+  1977→            <div className="space-y-1.5">
+  1978→              <Label>Email</Label>
+  1979→              <Input
+  1980→                type="email"
+  1981→                value={single.email}
+  1982→                onChange={(e) => setSingle({ ...single, email: e.target.value })}
+  1983→              />
+  1984→            </div>
+  1985→            <div className="space-y-1.5">
+  1986→              <Label>WhatsApp</Label>
+  1987→              <Input
+  1988→                value={single.whatsapp}
+  1989→                onChange={(e) =>
+  1990→                  setSingle({ ...single, whatsapp: e.target.value })
+  1991→                }
+  1992→              />
+  1993→            </div>
+  1994→          </div>
+  1995→        </CardContent>
+  1996→      </Card>
+  1997→
+  1998→      <Card className="bg-emerald-500/[0.03] border-emerald-500/20">
+  1999→        <CardHeader>
+  2000→          <CardTitle className="text-lg flex items-center gap-2">
+
+[showing lines 1-2000 of 2185; use offset=2001 with limit to continue reading]
